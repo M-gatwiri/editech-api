@@ -3,6 +3,7 @@ import {
   Logger,
   BadRequestException,
   NotFoundException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -54,6 +55,21 @@ export class PaymentsService {
 
       if (!course) {
         throw new NotFoundException('Published course not found.');
+      }
+
+      const existingEnrolment = await this.prisma.enrolment.findUnique({
+        where: {
+          learnerId_courseId: {
+            learnerId: params.userId,
+            courseId: course.id,
+          },
+        },
+      });
+
+      if (existingEnrolment) {
+        throw new ConflictException(
+          'You are already enrolled in this course.',
+        );
       }
 
       const coursePrice = Number(course.price);
