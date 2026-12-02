@@ -39,34 +39,50 @@ export class PaymentsService {
     );
 
     if (params.currency === 'NGN') {
-      const course = await this.prisma.course.findFirst({
-        where: {
-          id: params.courseId,
-          status: 'PUBLISHED',
-          deletedAt: null,
-        },
-        select: {
-          id: true,
-          price: true,
-          isFree: true,
-          instructorId: true,
-        },
-      });
+      const [course, learner] = await Promise.all([
+        this.prisma.course.findFirst({
+          where: {
+            id: params.courseId,
+            status: 'PUBLISHED',
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            price: true,
+            isFree: true,
+            instructorId: true,
+            enrolments: {
+              where: {
+                learner: {
+                  id: params.userId,
+                },
+              },
+              select: {
+                id: true,
+              },
+              take: 1,
+            },
+          },
+        }),
+        this.prisma.user.findUnique({
+          where: {
+            id: params.userId,
+          },
+          select: {
+            id: true,
+          },
+        }),
+      ]);
 
       if (!course) {
         throw new NotFoundException('Published course not found.');
       }
 
-      const existingEnrolment = await this.prisma.enrolment.findUnique({
-        where: {
-          learnerId_courseId: {
-            learnerId: params.userId,
-            courseId: course.id,
-          },
-        },
-      });
+      if (!learner) {
+        throw new NotFoundException('Learner not found.');
+      }
 
-      if (existingEnrolment) {
+      if (course.enrolments.length > 0) {
         throw new ConflictException(
           'You are already enrolled in this course.',
         );
